@@ -160,7 +160,8 @@ void TASSupport::OnLoadScript(const char *filename, CKBehavior *script) {
 }
 
 void TASSupport::OnProcess() {
-    m_Replay.OnProcess();
+    const bool skipRender = IsPlaying() && m_CurrentRecord->GetFrameIndex() < (size_t) m_SkipRender->GetInteger();
+    m_Replay.OnProcess(skipRender);
     if (m_Enabled->GetBoolean()) {
         Bui::ImGuiContextScope scope;
 
@@ -201,7 +202,7 @@ void TASSupport::OnProcess() {
             OnDrawMenu();
 
         if (IsPlaying()) {
-            if (m_CurrentRecord->GetFrameIndex() < (size_t) m_SkipRender->GetInteger())
+            if (skipRender)
                 m_BML->SkipRenderForNextTick();
 
             if (m_InputHook->IsKeyPressed(m_StopKey->GetKey()))
@@ -216,6 +217,10 @@ void TASSupport::OnProcess() {
             OnDrawInfo();
         }
     }
+}
+
+void TASSupport::OnRender(CK_RENDER_FLAGS) {
+    m_Replay.AfterDraw();
 }
 
 void TASSupport::OnPostStartMenu() {

@@ -3,6 +3,7 @@
 #include "CKAll.h"
 #include <array>
 #include <cstdint>
+#include <vector>
 
 class IBML;
 class IConfig;
@@ -16,7 +17,8 @@ public:
     void Start();
     void BallOff();
     void Finish();
-    void OnProcess();
+    void OnProcess(bool skipRender);
+    void AfterDraw();
     void CheckPrecision();
     void BeforeRemove(CK3dEntity *target);
     void End();
@@ -27,6 +29,17 @@ private:
     void SetTurnDuration();
     void RestoreTurnDuration();
     void UpdateCamera();
+
+    // A camera-facing point sprite can have its local offset rounded during drawing.
+    struct PointOffset {
+        CK_ID id;
+        CK_ID parent;
+        VxVector4 world, local;
+    };
+    void SavePointOffsets();
+    std::vector<PointOffset> m_PointOffsets;
+    bool m_StablePoints = false;
+    unsigned m_PointCorrections = 0, m_PointFallbacks = 0;
 
     IBML *m_BML = nullptr;
     ILogger *m_Logger = nullptr;

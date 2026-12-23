@@ -242,6 +242,7 @@ void TasReplay::InitConfig(IConfig &config) {
     flag("VirtualCK", true, "Normalize module activation for a cold start with BML+ 0.3.14.");
     flag("StableContacts", true, "Order movable contacts by CK object ID.");
     flag("ResetPlayerForces", true, "Clear input handles and detach hit sounds when removing the player body.");
+    flag("StablePointSprites", true, "Keep point pickup timing independent of skipped rendering.");
     flag("GuardPrecision", true, "Preserve the normal Player x87 precision during replay.");
     flag("LosslessTurns264", false, "Use 249 ms quarter turns and exact axes for 264 Hz recordings.");
 }
@@ -260,6 +261,8 @@ void TasReplay::Begin(IBML &bml, ILogger &logger, IConfig &config) {
         VirtualOrder::Begin(*bml.GetCKContext(), logger);
     m_BML = &bml;
     m_Logger = &logger;
+    m_StablePoints = flag("StablePointSprites");
+    m_PointCorrections = m_PointFallbacks = 0;
     m_Corrections = m_Releases = m_Turns = 0;
     if (flag("StableContacts"))
         InstallContacts();
@@ -342,19 +345,75 @@ void TasReplay::BallOff() {
     m_Respawning = m_Watching;
 }
 
-void TasReplay::OnProcess() {
+void TasReplay::OnProcess(bool skipRender) {
     if (!m_BML)
         return;
     CheckPrecision();
     VirtualOrder::Update();
     if (m_Watching)
         UpdateCamera();
+    m_PointOffsets.clear();
+    if (m_StablePoints && !skipRender)
+        SavePointOffsets();
+}
+
+// CKSprite3D faces the camera while drawing. Rebuilding its local matrix
+// from the world matrix can round its translation. The next point animation
+// reads that translation, so even a skipped draw can affect pickup timing.
+void TasReplay::SavePointOffsets() {
+    auto *ctx = m_BML->GetCKContext();
+    const int count = ctx->GetObjectsCountByClassID(CKCID_SPRITE3D);
+    const CK_ID *ids = ctx->GetObjectsListByClassID(CKCID_SPRITE3D);
+    constexpr char prefix[] = "P_Extra_Point_Ball";
+    for (int i = 0; ids && i < count; ++i) {
+        auto *sprite = static_cast<CKSprite3D *>(ctx->GetObject(ids[i]));
+        if (!sprite || !sprite->IsVisible() || !sprite->GetParent() ||
+            sprite->GetMode() == VXSPRITE3D_ORIENTABLE)
+            continue;
+        const char *name = sprite->GetName();
+        if (name && std::strncmp(name, prefix, sizeof(prefix) - 1) == 0) {
+            m_PointOffsets.push_back({ids[i], sprite->GetParent()->GetID(),
+                                      sprite->GetWorldMatrix()[3], sprite->GetLocalMatrix()[3]});
+        }
+    }
+}
+
+void TasReplay::AfterDraw() {
+    if (!m_BML || m_PointOffsets.empty())
+        return;
+    auto *ctx = m_BML->GetCKContext();
+    for (const auto &offset : m_PointOffsets) {
+        auto *object = ctx->GetObject(offset.id);
+        if (!object || object->GetClassID() != CKCID_SPRITE3D)
+            continue;
+        auto *sprite = static_cast<CKSprite3D *>(object);
+        if (!sprite->GetParent() || sprite->GetParent()->GetID() != offset.parent ||
+            sprite->GetWorldMatrix()[3] != offset.world || sprite->GetLocalMatrix()[3] == offset.local)
+            continue;
+
+        // Keep the rendered orientation. Never move the sprite in world space.
+        const VxMatrix rendered = sprite->GetWorldMatrix();
+        VxMatrix local = sprite->GetLocalMatrix();
+        local[3] = offset.local;
+        sprite->SetLocalMatrix(local);
+        if (sprite->GetWorldMatrix()[3] != offset.world) {
+            sprite->SetWorldMatrix(rendered);
+            ++m_PointFallbacks;
+        } else {
+            ++m_PointCorrections;
+        }
+    }
+    m_PointOffsets.clear();
 }
 
 void TasReplay::End() {
     if (!m_BML)
         return;
     m_Watching = false;
+    m_PointOffsets.clear();
+    if (m_StablePoints)
+        m_Logger->Info("Point sprite offsets restored %u, unchanged world fallback %u.",
+                       m_PointCorrections, m_PointFallbacks);
     RestoreTurnDuration();
     VirtualOrder::End();
     RestoreContacts();

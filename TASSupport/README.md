@@ -12,6 +12,7 @@ Set `Misc.Enable` to `1` in `ModLoader/Configs/TASSupport.cfg` with the game clo
 | `Replay.VirtualCK` | 1 | Reconstructs the activation order of level modules when another mod allocates extra CK objects before level loading. |
 | `Replay.StableContacts` | 1 | Orders movable contacts by CK object ID. Check for `CK order 1` in the log. Unsupported physics builds produce a warning and keep their original order. |
 | `Replay.ResetPlayerForces` | 1 | Clears input force references and detaches collision sound listeners when the player body is removed during a transformation or respawn. |
+| `Replay.StablePointSprites` | 1 | Preserves the position of score fragments when the renderer turns them toward the camera. Set to 0 to keep the original render-dependent timing. |
 | `Replay.GuardPrecision` | 1 | Restores the Player's x87 precision on the game thread while preserving rounding and exception masks. |
 | `Replay.LosslessTurns264` | 0 | Uses a 249 ms quarter turn and restores exact axes at handover. Only enable for 264 Hz recordings with movement keys remapped at the turn. |
 | `Misc.PlayThroughSettlement` | 1 | Keeps the recorded clock and remaining inputs from LevelFinish to PreEndLevel. If the movie ends during settlement, the player receives neutral input at the last valid frame duration. |

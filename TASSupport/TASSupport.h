@@ -38,6 +38,7 @@ public:
     void OnLoadScript(const char *filename, CKBehavior *script) override;
 
     void OnProcess() override;
+    void OnRender(CK_RENDER_FLAGS flags) override;
 
     void OnPostStartMenu() override;
     void OnExitGame() override;
